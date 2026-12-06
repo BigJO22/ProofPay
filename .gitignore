@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Frontend builds
+dist/
+**/dist/
+
+# Hardhat generated files
+chain/artifacts/
+chain/cache/
+chain/typechain-types/
+chain/ignition/deployments/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+
+# Local backups and shortcuts
+frontend/App-backup.txt
+frontend/App-full.txt
+frontend/src/*.lnk
+
