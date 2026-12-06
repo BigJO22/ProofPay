@@ -1,3 +1,5 @@
+import Payments from './Payments'
+import Transactions from './Transactions'
 import AgreementWorkspace from './AgreementWorkspace'
 import { useState, useEffect } from 'react'
 import type { Session } from '@supabase/supabase-js'
@@ -23,14 +25,20 @@ function Logo() {
 
 function App() {
   const [page, setPage] = useState('home')
-  const [wallet, setWallet] = useState('')
+  const [wallet, setWallet] = useState(
+  () => localStorage.getItem('proofpay_wallet_address') || ''
+)
   const [faqOpen, setFaqOpen] = useState<number | null>(0)
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
 
-  // Check the user's existing Supabase session.
+  // Check the user's existing Supabase session and restore the authenticated wallet.
   useEffect(() => {
+    let mounted = true
+
     supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted) return
+
       if (error) {
         console.error('Session error:', error.message)
       }
@@ -39,23 +47,33 @@ function App() {
       setAuthLoading(false)
 
       if (data.session) {
+        setWallet(localStorage.getItem('proofpay_wallet_address') || '')
         setPage('dashboard')
+      } else {
+        setWallet('')
       }
     })
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      if (!mounted) return
+
       setSession(newSession)
 
       if (newSession) {
+        setWallet(localStorage.getItem('proofpay_wallet_address') || '')
         setPage('dashboard')
       } else {
+        setWallet('')
         setPage('home')
       }
     })
 
-    return () => subscription.unsubscribe()
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
   }, [])
 
   // Send visitors to login before opening the application.
@@ -65,12 +83,18 @@ function App() {
 
   // Sign out the current user.
   async function logout() {
-    const { error } = await supabase.auth.signOut()
+  localStorage.removeItem('proofpay_wallet_address')
+  localStorage.removeItem('proofpay_wallet_chain')
+  localStorage.removeItem('proofpay_wallet_provider')
 
-    if (error) {
-      alert(error.message)
-    }
+  setWallet('')
+
+  const { error } = await supabase.auth.signOut()
+
+  if (error) {
+    alert(error.message)
   }
+}
 
   async function connectWallet() {
   const injected = (window as any).ethereum
@@ -160,7 +184,9 @@ function App() {
   if (
   (page === 'dashboard' ||
     page === 'support' ||
-    page === 'agreements') &&
+    page === 'agreements' ||
+    page === 'payments' ||
+    page === 'transactions') &&
   !session
 ) {
     return <AuthPage onBack={() => setPage('home')} />
@@ -170,7 +196,9 @@ function App() {
   if (
   page === 'dashboard' ||
   page === 'support' ||
-  page === 'agreements'
+  page === 'agreements' ||
+  page === 'payments' ||
+  page === 'transactions'
 ) {
     return (
       <div className="app-shell">
@@ -195,14 +223,14 @@ function App() {
 
           <button
             className="sidebar-link"
-            onClick={() => alert('Payments workspace is coming soon.')}
+            onClick={() => setPage('payments')}
           >
             Payments
           </button>
 
           <button
             className="sidebar-link"
-            onClick={() => alert('Transactions workspace is coming soon.')}
+            onClick={() => setPage('transactions')}
           >
             Transactions
           </button>
@@ -242,10 +270,14 @@ function App() {
             <div>
               <span className="muted">Workspace /</span>{' '}
               {page === 'support'
-  ? 'Support Centre'
-  : page === 'agreements'
-    ? 'Agreements'
-    : 'Overview'}
+                ? 'Support Centre'
+                : page === 'agreements'
+                  ? 'Agreements'
+                  : page === 'payments'
+                    ? 'Payments'
+                    : page === 'transactions'
+                      ? 'Transactions'
+                      : 'Overview'}
             </div>
 
             <button
@@ -260,10 +292,14 @@ function App() {
 
           <section className="dashboard-content">
             {page === 'support' ? (
-  <SupportCentre />
-) : page === 'agreements' ? (
-  <AgreementWorkspace />
-) : (
+              <SupportCentre />
+            ) : page === 'agreements' ? (
+              <AgreementWorkspace />
+            ) : page === 'payments' ? (
+              <Payments />
+            ) : page === 'transactions' ? (
+              <Transactions />
+            ) : (
               <>
                 <div className="dashboard-welcome">
                   <div>
