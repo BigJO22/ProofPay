@@ -70,30 +70,30 @@ export const tokenAbi = [
 ] as const
 
 export const escrowAbi = [
-    {
-  type: 'function',
-  name: 'nextAgreementId',
-  stateMutability: 'view',
-  inputs: [],
-  outputs: [{ name: '', type: 'uint256' }],
-},
-{
-  type: 'function',
-  name: 'agreements',
-  stateMutability: 'view',
-  inputs: [{ name: '', type: 'uint256' }],
-  outputs: [
-    { name: 'client', type: 'address' },
-    { name: 'freelancer', type: 'address' },
-    { name: 'token', type: 'address' },
-    { name: 'termsHash', type: 'bytes32' },
-    { name: 'amount', type: 'uint256' },
-    { name: 'deadline', type: 'uint64' },
-    { name: 'reviewDeadline', type: 'uint64' },
-    { name: 'evidenceHash', type: 'bytes32' },
-    { name: 'status', type: 'uint8' },
-  ],
-},
+  {
+    type: 'function',
+    name: 'nextAgreementId',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ name: '', type: 'uint256' }],
+  },
+  {
+    type: 'function',
+    name: 'agreements',
+    stateMutability: 'view',
+    inputs: [{ name: '', type: 'uint256' }],
+    outputs: [
+      { name: 'client', type: 'address' },
+      { name: 'freelancer', type: 'address' },
+      { name: 'token', type: 'address' },
+      { name: 'termsHash', type: 'bytes32' },
+      { name: 'amount', type: 'uint256' },
+      { name: 'deadline', type: 'uint64' },
+      { name: 'reviewDeadline', type: 'uint64' },
+      { name: 'evidenceHash', type: 'bytes32' },
+      { name: 'status', type: 'uint8' },
+    ],
+  },
   {
     type: 'function',
     name: 'createAgreement',
@@ -130,5 +130,84 @@ export const escrowAbi = [
     stateMutability: 'nonpayable',
     inputs: [{ name: 'agreementId', type: 'uint256' }],
     outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'refundAfterMissedDeadline',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'agreementId', type: 'uint256' }],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'claimAfterReviewPeriod',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'agreementId', type: 'uint256' }],
+    outputs: [],
+  },
+
+  // Escrow events
+  {
+    type: 'event',
+    name: 'AgreementCreated',
+    anonymous: false,
+    inputs: [
+      { name: 'agreementId', type: 'uint256', indexed: true },
+      { name: 'client', type: 'address', indexed: true },
+      { name: 'freelancer', type: 'address', indexed: true },
+      { name: 'token', type: 'address', indexed: false },
+      { name: 'termsHash', type: 'bytes32', indexed: false },
+      { name: 'amount', type: 'uint256', indexed: false },
+      { name: 'deadline', type: 'uint64', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'EvidenceSubmitted',
+    anonymous: false,
+    inputs: [
+      { name: 'agreementId', type: 'uint256', indexed: true },
+      { name: 'evidenceHash', type: 'bytes32', indexed: false },
+      { name: 'reviewDeadline', type: 'uint64', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'DisputeRaised',
+    anonymous: false,
+    inputs: [
+      { name: 'agreementId', type: 'uint256', indexed: true },
+      { name: 'raisedBy', type: 'address', indexed: true },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'PaymentReleased',
+    anonymous: false,
+    inputs: [
+      { name: 'agreementId', type: 'uint256', indexed: true },
+      { name: 'freelancer', type: 'address', indexed: true },
+      { name: 'amount', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'RefundIssued',
+    anonymous: false,
+    inputs: [
+      { name: 'agreementId', type: 'uint256', indexed: true },
+      { name: 'client', type: 'address', indexed: true },
+      { name: 'amount', type: 'uint256', indexed: false },
+    ],
+  },
+  {
+    type: 'event',
+    name: 'DisputeResolved',
+    anonymous: false,
+    inputs: [
+      { name: 'agreementId', type: 'uint256', indexed: true },
+      { name: 'freelancerAmount', type: 'uint256', indexed: false },
+      { name: 'clientAmount', type: 'uint256', indexed: false },
+    ],
   },
 ] as const

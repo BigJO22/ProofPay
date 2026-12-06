@@ -1,137 +1,192 @@
 .auth-page {
   min-height: 100vh;
+  width: 100%;
   display: flex;
-  justify-content: center;
   align-items: center;
-  padding: 30px 20px;
-  background: #f5f8ff;
+  justify-content: center;
+  padding: 40px 20px;
+  background:
+    radial-gradient(ellipse at top, rgba(37, 99, 235, 0.16), transparent 55%),
+    #080f1d;
+  color: #f8fafc;
 }
 
 .auth-card {
   width: 100%;
-  max-width: 440px;
-  padding: 42px;
-  background: white;
-  border: 1px solid #e8edf5;
-  border-radius: 18px;
-  box-shadow: 0 15px 50px rgba(20, 55, 100, 0.08);
+  max-width: 460px;
+  padding: 38px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 22px;
+  background: #111b2d;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.35);
 }
 
 .auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   border: none;
-  background: none;
-  color: #64748b;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 13px;
+  margin-bottom: 32px;
   cursor: pointer;
-  margin-bottom: 30px;
+}
+
+.auth-back:hover {
+  color: #ffffff;
 }
 
 .auth-brand {
   font-size: 27px;
   font-weight: 800;
-  color: #142b4d;
-  margin-bottom: 28px;
+  letter-spacing: -1.5px;
+  color: #ffffff;
+  margin-bottom: 30px;
 }
 
 .auth-brand span {
-  color: #2878ed;
+  color: #3b82f6;
 }
 
-.auth-card h1 {
+.auth-heading {
+  margin: 0 0 28px;
+}
+
+.auth-heading h1 {
   font-size: 29px;
-  color: #142b4d;
-  margin-bottom: 10px;
+  font-weight: 750;
+  letter-spacing: -1px;
+  margin-bottom: 12px;
+  color: #ffffff;
 }
 
-.auth-subtitle {
-  color: #718096;
-  font-size: 14px;
-  margin-bottom: 30px;
-  line-height: 1.6;
-}
-
-.auth-card form {
-  display: flex;
-  flex-direction: column;
-  gap: 19px;
-}
-
-.auth-card label {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  color: #34445c;
+.auth-heading p {
+  color: #94a3b8;
+  line-height: 1.7;
   font-size: 13px;
-  font-weight: 600;
 }
 
-.auth-card input {
+.wallet-section-label {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  margin: 24px 0 12px;
+}
+
+.wallet-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   width: 100%;
-  padding: 14px;
-  border: 1px solid #dce4ef;
-  border-radius: 9px;
-  outline: none;
-  font-size: 14px;
-  color: #142b4d;
-  background: white;
-}
-
-.auth-card input:focus {
-  border-color: #2878ed;
-  box-shadow: 0 0 0 3px rgba(40, 120, 237, 0.1);
-}
-
-.auth-submit {
-  border: none;
-  border-radius: 9px;
-  padding: 15px;
-  background: #2878ed;
-  color: white;
-  font-size: 15px;
-  font-weight: 700;
+  min-height: 70px;
+  padding: 13px 15px;
+  margin-bottom: 11px;
+  border: 1px solid #29374d;
+  border-radius: 13px;
+  background: #17243a;
+  color: #ffffff;
+  text-align: left;
   cursor: pointer;
-  margin-top: 8px;
+  transition: all 0.2s ease;
 }
 
-.auth-submit:disabled {
-  opacity: 0.6;
+.wallet-option:hover:not(:disabled) {
+  border-color: #3b82f6;
+  background: #1e3150;
+  transform: translateY(-2px);
+}
+
+.wallet-option:disabled {
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
-.auth-message {
-  margin-top: 18px;
-  padding: 12px;
-  border-radius: 8px;
-  background: #eff6ff;
-  color: #1d4f91;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.auth-switch {
-  text-align: center;
-  margin-top: 25px;
-  color: #718096;
+.wallet-icon {
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #263650;
+  font-weight: 800;
   font-size: 13px;
 }
 
-.auth-switch button {
-  border: none;
-  background: none;
-  color: #2878ed;
+.wallet-icon img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.solana-icon {
+  color: #a78bfa;
+  font-size: 32px;
+}
+
+.wallet-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.wallet-option-text strong {
+  font-size: 14px;
   font-weight: 700;
-  cursor: pointer;
-  margin-left: 5px;
 }
 
-.auth-security {
-  text-align: center;
-  margin-top: 28px;
+.wallet-option-text small {
   color: #94a3b8;
   font-size: 11px;
 }
 
-@media (max-width: 480px) {
+.wallet-arrow {
+  color: #64748b;
+  font-size: 20px;
+}
+
+.auth-hint {
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 15px 0;
+}
+
+.auth-message {
+  margin-top: 18px;
+  padding: 13px;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #bfdbfe;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.auth-security {
+  margin-top: 28px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .auth-page {
+    padding: 20px 14px;
+    align-items: center;
+  }
+
   .auth-card {
-    padding: 28px 22px;
+    padding: 26px 20px;
+    border-radius: 18px;
+  }
+
+  .auth-heading h1 {
+    font-size: 25px;
   }
 }

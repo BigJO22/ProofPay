@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from './lib/supabase'
 import './AuthPage.css'
 
@@ -6,62 +6,198 @@ interface AuthPageProps {
   onBack: () => void
 }
 
+type EthereumProvider = {
+  isMetaMask?: boolean
+  isOkxWallet?: boolean
+  isOKXWallet?: boolean
+  request: (args: {
+    method: string
+    params?: unknown[]
+  }) => Promise<any>
+}
+
+type WalletOption = {
+  name: string
+  provider: EthereumProvider
+  icon?: string
+}
+
 export default function AuthPage({ onBack }: AuthPageProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
-  const [fullName, setFullName] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [wallets, setWallets] = useState<WalletOption[]>([])
+  const [loading, setLoading] = useState('')
   const [message, setMessage] = useState('')
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    setLoading(true)
+  useEffect(() => {
+    const discovered: WalletOption[] = []
+
+    function addWallet(
+      name: string,
+      provider: EthereumProvider,
+      icon?: string,
+    ) {
+      if (!provider || discovered.some(w => w.provider === provider)) return
+
+      const existing = discovered.find(w => w.name === name)
+
+      if (existing) return
+
+      discovered.push({ name, provider, icon })
+      setWallets([...discovered])
+    }
+
+    function handleAnnouncement(event: Event) {
+      const detail = (event as CustomEvent).detail
+      if (!detail?.provider || !detail?.info) return
+
+      const name = String(detail.info.name || '')
+      const rdns = String(detail.info.rdns || '')
+
+      if (/okx|okex/i.test(name + rdns)) {
+        addWallet('OKX Wallet', detail.provider, detail.info.icon)
+      } else if (/metamask/i.test(name + rdns)) {
+        addWallet('MetaMask', detail.provider, detail.info.icon)
+      }
+    }
+
+    window.addEventListener(
+      'eip6963:announceProvider',
+      handleAnnouncement,
+    )
+
+    window.dispatchEvent(new Event('eip6963:requestProvider'))
+
+    const w = window as any
+
+    const timer = window.setTimeout(() => {
+      const injected = w.ethereum
+
+      const providers: EthereumProvider[] =
+        injected?.providers ||
+        (injected ? [injected] : [])
+
+      for (const provider of providers) {
+        if (provider.isOkxWallet || provider.isOKXWallet) {
+          addWallet('OKX Wallet', provider)
+        } else if (provider.isMetaMask) {
+          addWallet('MetaMask', provider)
+        }
+      }
+
+      if (w.okxwallet) {
+        addWallet('OKX Wallet', w.okxwallet)
+      }
+    }, 500)
+
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener(
+        'eip6963:announceProvider',
+        handleAnnouncement,
+      )
+    }
+  }, [])
+
+  async function signInEthereum(wallet: WalletOption) {
+    setLoading(wallet.name)
     setMessage('')
 
     try {
-      if (mode === 'register') {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              full_name: fullName,
-            },
-          },
-        })
+      const accounts = await wallet.provider.request({
+        method: 'eth_requestAccounts',
+      })
 
-        if (error) throw error
+      const address = accounts?.[0]
 
-        if (data.session) {
-          setMessage('Account created successfully. Welcome to ProofPay!')
-        } else {
-          setMessage('Account created. Please check your email to verify your address.')
-        }
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        })
-
-        if (error) throw error
-
-        setMessage('Login successful. Loading your workspace...')
+      if (!address) {
+        throw new Error('No wallet account was selected.')
       }
+
+      const { data, error } = await supabase.auth.signInWithWeb3({
+        chain: 'ethereum',
+        wallet: wallet.provider as any,
+        statement:
+          'Sign in to ProofPay. This signature does not authorize or execute a payment.',
+      })
+
+      if (error) throw error
+
+      if (!data.session) {
+        throw new Error('Wallet authentication did not create a session.')
+      }
+
+      localStorage.setItem('proofpay_wallet_address', address)
+      localStorage.setItem('proofpay_wallet_chain', 'ethereum')
+      localStorage.setItem('proofpay_wallet_provider', wallet.name)
+
+      setMessage('Wallet verified. Opening your ProofPay workspace...')
     } catch (error) {
       setMessage(
         error instanceof Error
           ? error.message
-          : 'Something went wrong. Please try again.'
+          : 'Wallet sign-in failed. Please try again.',
       )
     } finally {
-      setLoading(false)
+      setLoading('')
+    }
+  }
+
+  async function signInSolana() {
+    setLoading('Solana')
+    setMessage('')
+
+    try {
+      const w = window as any
+      const wallet = w.phantom?.solana || w.solana
+
+      if (!wallet) {
+        throw new Error(
+          'No Solana wallet detected. Install Phantom or another Solana wallet.',
+        )
+      }
+
+      const connection = await wallet.connect()
+
+      const address =
+        connection?.publicKey?.toString?.() ||
+        wallet.publicKey?.toString?.()
+
+      if (!address) {
+        throw new Error('Could not read the connected Solana address.')
+      }
+
+      const { data, error } = await supabase.auth.signInWithWeb3({
+        chain: 'solana',
+        wallet,
+        statement:
+          'Sign in to ProofPay. This signature does not authorize or execute a payment.',
+      })
+
+      if (error) throw error
+
+      if (!data.session) {
+        throw new Error('Wallet authentication did not create a session.')
+      }
+
+      localStorage.setItem('proofpay_wallet_address', address)
+      localStorage.setItem('proofpay_wallet_chain', 'solana')
+      localStorage.setItem('proofpay_wallet_provider', 'Solana Wallet')
+
+      setMessage('Solana wallet verified. Opening your workspace...')
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Solana wallet sign-in failed.',
+      )
+    } finally {
+      setLoading('')
     }
   }
 
   return (
     <div className="auth-page">
       <div className="auth-card">
+
         <button className="auth-back" onClick={onBack}>
           ← Back to ProofPay
         </button>
@@ -70,65 +206,81 @@ export default function AuthPage({ onBack }: AuthPageProps) {
           Proof<span>Pay</span>
         </div>
 
-        <h1>
-          {mode === 'login' ? 'Welcome back.' : 'Create your account.'}
-        </h1>
+        <div className="auth-heading">
+          <h1>Welcome to ProofPay</h1>
+          <p>
+            Connect your wallet to create an account or access
+            your existing workspace.
+          </p>
+        </div>
 
-        <p className="auth-subtitle">
-          {mode === 'login'
-            ? 'Sign in to access your protected workspace.'
-            : 'Get started with safer digital work payments.'}
-        </p>
+        <div className="wallet-login-options">
 
-        <form onSubmit={handleSubmit}>
-          {mode === 'register' && (
-            <label>
-              Full name
-              <input
-                type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Your full name"
-                required
-              />
-            </label>
+          <div className="wallet-section-label">
+            EVM WALLETS
+          </div>
+
+          {wallets.map(wallet => (
+            <button
+              className="wallet-option"
+              key={wallet.name}
+              disabled={Boolean(loading)}
+              onClick={() => signInEthereum(wallet)}
+            >
+              <span className="wallet-icon">
+                {wallet.icon ? (
+                  <img src={wallet.icon} alt="" />
+                ) : (
+                  wallet.name === 'MetaMask' ? '🦊' : 'OKX'
+                )}
+              </span>
+
+              <span className="wallet-option-text">
+                <strong>
+                  {loading === wallet.name
+                    ? 'Waiting for wallet...'
+                    : wallet.name}
+                </strong>
+                <small>Connect securely</small>
+              </span>
+
+              <span className="wallet-arrow">→</span>
+            </button>
+          ))}
+
+          {wallets.length === 0 && (
+            <p className="auth-hint">
+              No supported Ethereum wallet detected.
+              Open ProofPay in your wallet browser or install
+              MetaMask or OKX Wallet.
+            </p>
           )}
 
-          <label>
-            Email address
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              required
-            />
-          </label>
-
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
-              minLength={8}
-              required
-            />
-          </label>
+          <div className="wallet-section-label">
+            SOLANA
+          </div>
 
           <button
-            className="auth-submit"
-            type="submit"
-            disabled={loading}
+            className="wallet-option"
+            disabled={Boolean(loading)}
+            onClick={signInSolana}
           >
-            {loading
-              ? 'Please wait...'
-              : mode === 'login'
-                ? 'Sign in'
-                : 'Create account'}
+            <span className="wallet-icon solana-icon">
+              ◎
+            </span>
+
+            <span className="wallet-option-text">
+              <strong>
+                {loading === 'Solana'
+                  ? 'Waiting for wallet...'
+                  : 'Solana Wallet'}
+              </strong>
+              <small>Connect with Phantom or another Solana wallet</small>
+            </span>
+
+            <span className="wallet-arrow">→</span>
           </button>
-        </form>
+        </div>
 
         {message && (
           <div className="auth-message" role="status">
@@ -136,24 +288,11 @@ export default function AuthPage({ onBack }: AuthPageProps) {
           </div>
         )}
 
-        <div className="auth-switch">
-          {mode === 'login'
-            ? "Don't have an account?"
-            : 'Already have an account?'}
-
-          <button
-            onClick={() => {
-              setMode(mode === 'login' ? 'register' : 'login')
-              setMessage('')
-            }}
-          >
-            {mode === 'login' ? 'Create account' : 'Sign in'}
-          </button>
-        </div>
-
         <p className="auth-security">
-          Secure authentication powered by Supabase.
+          Secure wallet authentication. Signing a login message
+          does not authorize a payment or transfer funds.
         </p>
+
       </div>
     </div>
   )
