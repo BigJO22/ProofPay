@@ -64,6 +64,9 @@ const eventDefinitions = [
   },
 ] as const
 
+const MAX_BLOCKS_PER_REQUEST = 100n
+const CONCURRENT_BATCHES = 5
+
 function shortAddress(value: string) {
   return `${value.slice(0, 6)}…${value.slice(-4)}`
 }
@@ -84,63 +87,137 @@ export default function Transactions() {
 
     try {
       const latestBlock = await publicClient.getBlockNumber()
-      // Keep the initial demo query bounded for public testnet RPC reliability.
-      // Increase this window or use an indexer for complete historical coverage.
-      const fromBlock = latestBlock > 100_000n ? latestBlock - 100_000n : 0n
 
-      const eventResults = await Promise.all(
-        eventDefinitions.map(async (definition) => {
-          const logs = await publicClient.getLogs({
-            address: ESCROW_ADDRESS,
-            event: definition.abi,
-            fromBlock,
-            toBlock: latestBlock,
-          })
-          return logs.map((log) => {
-            const args = (log as Log & { args?: Record<string, unknown> }).args ?? {}
-            const amountValue = definition.amountKey
-              ? args[definition.amountKey]
-              : null
-            const actorValue = definition.actorKey
-              ? args[definition.actorKey]
-              : null
+      // Query the latest 100,000 blocks in RPC-safe batches.
+      const fromBlock =
+        latestBlock > 100_000n ? latestBlock - 100_000n : 0n
 
-            return {
-              id: `${log.transactionHash}-${log.logIndex}`,
-              agreementId: String(args.agreementId ?? '—'),
-              type: definition.type,
-              amount: typeof amountValue === 'bigint' ? amountValue : null,
-              actor: typeof actorValue === 'string' ? actorValue : '',
-              hash: log.transactionHash ?? '',
-              timestamp: null,
-              blockNumber: log.blockNumber ?? 0n,
-            } satisfies Activity
-          })
-        }),
-      )
+      const ranges: { fromBlock: bigint; toBlock: bigint }[] = []
 
-      const allEvents = eventResults.flat()
-      const uniqueBlocks = [...new Set(allEvents.map((item) => item.blockNumber.toString()))]
+      for (
+        let start = fromBlock;
+        start <= latestBlock;
+        start += MAX_BLOCKS_PER_REQUEST
+      ) {
+        const end = start + MAX_BLOCKS_PER_REQUEST - 1n
+
+        ranges.push({
+          fromBlock: start,
+          toBlock: end > latestBlock ? latestBlock : end,
+        })
+      }
+
+      const allEvents: Activity[] = []
+
+      // Process five small block ranges at a time.
+      for (
+        let index = 0;
+        index < ranges.length;
+        index += CONCURRENT_BATCHES
+      ) {
+        const currentRanges = ranges.slice(
+          index,
+          index + CONCURRENT_BATCHES,
+        )
+
+        const results = await Promise.all(
+          currentRanges.map(async ({ fromBlock, toBlock }) => {
+            const logs = await publicClient.getLogs({
+              address: ESCROW_ADDRESS,
+              events: eventDefinitions.map((definition) => definition.abi),
+              fromBlock,
+              toBlock,
+            })
+
+            return logs.flatMap((log) => {
+              const decoded = log as Log & {
+                eventName?: string
+                args?: Record<string, unknown>
+              }
+
+              const definition = eventDefinitions.find(
+                (item) => item.abi.name === decoded.eventName,
+              )
+
+              if (!definition) return []
+
+              const args = decoded.args ?? {}
+
+              const amountValue = definition.amountKey
+                ? args[definition.amountKey]
+                : null
+
+              const actorValue = definition.actorKey
+                ? args[definition.actorKey]
+                : null
+
+              return [{
+                id: `${log.transactionHash}-${log.logIndex}`,
+                agreementId: String(args.agreementId ?? '—'),
+                type: definition.type,
+                amount:
+                  typeof amountValue === 'bigint'
+                    ? amountValue
+                    : null,
+                actor:
+                  typeof actorValue === 'string'
+                    ? actorValue
+                    : '',
+                hash: log.transactionHash ?? '',
+                timestamp: null,
+                blockNumber: log.blockNumber ?? 0n,
+              } satisfies Activity]
+            })
+          }),
+        )
+
+        allEvents.push(...results.flat())
+      }
+
+      // Retrieve timestamps for blocks containing events.
+      const uniqueBlocks = [
+        ...new Set(
+          allEvents.map((item) => item.blockNumber.toString()),
+        ),
+      ]
+
       const blockTimes = new Map<string, number>()
 
       await Promise.all(
         uniqueBlocks.map(async (blockNumber) => {
-          const block = await publicClient.getBlock({ blockNumber: BigInt(blockNumber) })
-          blockTimes.set(blockNumber, Number(block.timestamp))
+          const block = await publicClient.getBlock({
+            blockNumber: BigInt(blockNumber),
+          })
+
+          blockTimes.set(
+            blockNumber,
+            Number(block.timestamp),
+          )
         }),
       )
 
       const sorted = allEvents
         .map((item) => ({
           ...item,
-          timestamp: blockTimes.get(item.blockNumber.toString()) ?? null,
+          timestamp:
+            blockTimes.get(item.blockNumber.toString()) ?? null,
         }))
-        .sort((a, b) => (a.blockNumber > b.blockNumber ? -1 : a.blockNumber < b.blockNumber ? 1 : 0))
+        .sort((a, b) =>
+          a.blockNumber > b.blockNumber
+            ? -1
+            : a.blockNumber < b.blockNumber
+              ? 1
+              : 0,
+        )
 
       setItems(sorted)
       setLastUpdated(new Date())
     } catch (err) {
-      console.error('Could not load X Layer transactions:', err)
+      console.error(
+        'Could not load X Layer transactions:',
+        err,
+      )
+
       setError(
         err instanceof Error
           ? err.message
@@ -159,11 +236,20 @@ export default function Transactions() {
     <div className="transactions-page">
       <div className="transactions-heading">
         <div>
-          <span className="transactions-eyebrow">ON-CHAIN ACTIVITY</span>
+          <span className="transactions-eyebrow">
+            ON-CHAIN ACTIVITY
+          </span>
           <h1>Transactions</h1>
-          <p>Escrow events recorded by the ProofPay contract on X Layer Testnet.</p>
+          <p>
+            Escrow events recorded by the ProofPay contract on X Layer Testnet.
+          </p>
         </div>
-        <button className="transactions-refresh" onClick={() => void loadTransactions()} disabled={loading}>
+
+        <button
+          className="transactions-refresh"
+          onClick={() => void loadTransactions()}
+          disabled={loading}
+        >
           {loading ? 'Refreshing…' : '↻ Refresh'}
         </button>
       </div>
@@ -171,6 +257,7 @@ export default function Transactions() {
       <div className="transactions-network">
         <span className="transactions-online-dot" />
         X Layer Testnet · Chain ID 1952
+
         <span className="transactions-contract">
           Contract: {shortAddress(ESCROW_ADDRESS)}
         </span>
@@ -180,7 +267,10 @@ export default function Transactions() {
         <div className="transactions-error" role="alert">
           <strong>Unable to load activity</strong>
           <p>{error}</p>
-          <button onClick={() => void loadTransactions()}>Try again</button>
+
+          <button onClick={() => void loadTransactions()}>
+            Try again
+          </button>
         </div>
       )}
 
@@ -188,18 +278,30 @@ export default function Transactions() {
         <div className="transactions-table-title">
           <div>
             <h2>Escrow activity</h2>
-            <p>{items.length} event{items.length === 1 ? '' : 's'} found</p>
+            <p>
+              {items.length} event{items.length === 1 ? '' : 's'} found
+            </p>
           </div>
-          {lastUpdated && <small>Updated {lastUpdated.toLocaleTimeString()}</small>}
+
+          {lastUpdated && (
+            <small>
+              Updated {lastUpdated.toLocaleTimeString()}
+            </small>
+          )}
         </div>
 
         {loading ? (
-          <div className="transactions-empty">Loading verified events from X Layer…</div>
+          <div className="transactions-empty">
+            Loading verified events from X Layer…
+          </div>
         ) : !error && items.length === 0 ? (
           <div className="transactions-empty">
             <span className="transactions-empty-icon">◇</span>
             <h3>No transactions found</h3>
-            <p>Escrow activity will appear here after an agreement is created or updated on-chain.</p>
+            <p>
+              Escrow activity will appear here after an agreement
+              is created or updated on-chain.
+            </p>
           </div>
         ) : (
           <div className="transactions-scroll">
@@ -214,18 +316,38 @@ export default function Transactions() {
                   <th>Transaction</th>
                 </tr>
               </thead>
+
               <tbody>
                 {items.map((item) => (
                   <tr key={item.id}>
-                    <td><span className="transactions-type">{item.type}</span></td>
+                    <td>
+                      <span className="transactions-type">
+                        {item.type}
+                      </span>
+                    </td>
+
                     <td>#{item.agreementId}</td>
+
                     <td>
                       {item.amount !== null
                         ? `${formatUnits(item.amount, 6)} mUSDT`
                         : '—'}
                     </td>
-                    <td>{item.actor ? shortAddress(item.actor) : '—'}</td>
-                    <td>{item.timestamp ? new Date(item.timestamp * 1000).toLocaleString() : '—'}</td>
+
+                    <td>
+                      {item.actor
+                        ? shortAddress(item.actor)
+                        : '—'}
+                    </td>
+
+                    <td>
+                      {item.timestamp
+                        ? new Date(
+                            item.timestamp * 1000,
+                          ).toLocaleString()
+                        : '—'}
+                    </td>
+
                     <td>
                       {item.hash ? (
                         <a
@@ -236,7 +358,9 @@ export default function Transactions() {
                         >
                           {shortHash(item.hash)} ↗
                         </a>
-                      ) : '—'}
+                      ) : (
+                        '—'
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -247,8 +371,10 @@ export default function Transactions() {
       </div>
 
       <p className="transactions-footnote">
-        Amounts are displayed using the six-decimal test token. Activity is read from contract events;
-        this initial view queries the most recent 100,000 blocks. The token address is {shortAddress(TOKEN_ADDRESS)}.
+        Amounts are displayed using the six-decimal test token.
+        Activity is read from contract events; this initial view
+        queries the most recent 100,000 blocks. The token address
+        is {shortAddress(TOKEN_ADDRESS)}.
       </p>
     </div>
   )
